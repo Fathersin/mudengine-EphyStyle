@@ -920,7 +920,7 @@ export class SessionManager {
       notice,
       onTheGround,
       moveOnly,
-      floor,
+      ...{ floor, searchAgain: () => this.search.again() },
       realm: this.vocabulary,
       floorGear: floorGearReader(this.world, this.errands, () => this.automationConfig),
       supplyList: { dropSupply: (name) => sink.dropSupply?.(name) ?? false }

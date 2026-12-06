@@ -9,7 +9,7 @@ import {
 } from '../../../shared/character';
 import { NO_BELONGINGS } from '../../../shared/belongings';
 import { CharacterTracker } from '../CharacterTracker';
-import { coinsPickedUp, Ledger, takenByAnother } from '../ledger';
+import { coinsLetGo, coinsPickedUp, Ledger, takenByAnother } from '../ledger';
 import { currencyOf } from '../../../shared/coins';
 import { blockOf } from '../../../shared/__tests__/blocks';
 
@@ -300,5 +300,43 @@ describe('coins another player picked up', () => {
     const { room } = takenByAnother(floor(), 'some gold crowns', 1);
     expect(room.cash).toBeNull();
     expect(room.hiddenCash?.silver).toBe(2);
+  });
+});
+
+describe("the carried weight moving with the coins (ewalters' fork)", () => {
+  const carrying = (encumbrance: number | null, silver: number | null = 0): CharacterState => ({
+    ...EMPTY_CHARACTER,
+    inventory: {
+      ...EMPTY_CHARACTER.inventory,
+      encumbrance,
+      encumbranceMax: 5472,
+      coins: { runic: 0, platinum: 0, gold: 0, silver, copper: 0 }
+    }
+  });
+
+  /* Ephyoo, bugbear caves 2026-12-05: 4,027 silver picked up left the weight
+     where the last `i` had it, and the 90% stop never tripped. */
+  it('adds the weight of the coins picked up, three to one', () => {
+    expect(coinsPickedUp(carrying(2192), 4027, 'silver nobles').inventory.encumbrance).toBe(
+      2192 + 1342
+    );
+  });
+
+  it('floors the purse as a whole, as the server does', () => {
+    // 2 silver weigh nothing; a third makes one.
+    expect(coinsPickedUp(carrying(100, 2), 1, 'silver nobles').inventory.encumbrance).toBe(101);
+  });
+
+  it('moves by the lot alone while a count is unread', () => {
+    expect(coinsPickedUp(carrying(100, null), 30, 'silver nobles').inventory.encumbrance).toBe(110);
+  });
+
+  it('leaves an unread weight unread', () => {
+    expect(coinsPickedUp(carrying(null), 300, 'silver nobles').inventory.encumbrance).toBeNull();
+  });
+
+  it('takes the weight off coins dropped', () => {
+    const after = coinsLetGo(carrying(2000, 3000), { count: '300', coin: 'silver nobles' });
+    expect(after?.inventory.encumbrance).toBe(1900);
   });
 });

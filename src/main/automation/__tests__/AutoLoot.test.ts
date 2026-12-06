@@ -329,7 +329,10 @@ describe("a listed pile, cut to what can be carried (ewalters' fork)", () => {
   it('cuts a pile to the stop percent when one is set', () => {
     const auto = make(loot({ coins: true, coinKinds: ['silver'], stopAtPercent: 90 }));
     // 5472 × 90% = 4924; 2192 carried; 2732 weight free under the line = 8196 coins.
-    auto.onBlock(block('room-hidden-items', { items: '17550 silver nobles' }), carrying(2192, 5472));
+    auto.onBlock(
+      block('room-hidden-items', { items: '17550 silver nobles' }),
+      carrying(2192, 5472)
+    );
     drain();
     expect(sent).toEqual(['get 8196 silver']);
   });
@@ -1480,5 +1483,82 @@ describe('gear better than what is worn (todo 77)', () => {
     expect(notices).toEqual([
       t('automation.loot.gearClassUnread', { item: 'leather boots', slot: 'Feet', worn: 'sandals' })
     ]);
+  });
+});
+
+describe("a pile read again after the server refused its count (ewalters' fork)", () => {
+  let searches = 0;
+  const withSearch = (config: LootConfig): AutoLoot =>
+    floored(
+      (floor) =>
+        new AutoLoot(config, NO_SUPPLIES, true, queue, {
+          onTheGround: () => false,
+          moveOnly: () => false,
+          realm: REALM_WORDS,
+          floor,
+          searchAgain: () => {
+            searches += 1;
+            return true;
+          }
+        })
+    );
+  beforeEach(() => {
+    searches = 0;
+  });
+  const refused = block('target-missing', { target: '4038 silver nobles' });
+
+  /* Ephyoo, 2026-12-05: a search still counted 11 open coins already taken. */
+  it('searches again for a searched-up pile, once', () => {
+    const auto = withSearch(loot({ coins: true, coinKinds: ['silver'] }));
+    auto.onBlock(block('room-hidden-items', { items: '4038 silver nobles' }), state());
+    drain();
+    auto.onBlock(refused, state());
+    expect(searches).toBe(1);
+    auto.onBlock(block('room-hidden-items', { items: '4027 silver nobles' }), state());
+    drain();
+    expect(sent).toEqual(['get 4038 silver', 'get 4027 silver']);
+    // Refused again: left, not searched for ever.
+    auto.onBlock(block('target-missing', { target: '4027 silver nobles' }), state());
+    expect(searches).toBe(1);
+  });
+
+  it('reads the room again for an open pile, and never searches', () => {
+    const auto = withSearch(loot({ coins: true, coinKinds: ['silver'] }));
+    auto.onBlock(block('room-items', { items: '40 silver nobles' }), state());
+    drain();
+    auto.onBlock(block('target-missing', { target: '40 silver nobles' }), state());
+    drain();
+    expect(searches).toBe(0);
+    expect(sent).toEqual(['get 40 silver', '']);
+  });
+
+  it('leaves a refusal about anything else alone', () => {
+    const auto = withSearch(loot({ coins: true, coinKinds: ['silver'] }));
+    auto.onBlock(block('target-missing', { target: 'kobold' }), state());
+    drain();
+    expect(searches).toBe(0);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("the pack read after coins are picked up (ewalters' fork)", () => {
+  it('lists the pack once however many piles a room had', () => {
+    const auto = make(loot({ coins: true }));
+    auto.onBlock(block('user-gets-coins', { count: '30', coin: 'silver nobles' }), state());
+    auto.onBlock(block('user-gets-coins', { count: '9', coin: 'gold crowns' }), state());
+    drain();
+    expect(sent).toEqual(['i']);
+  });
+});
+
+describe("the pack read after coins are picked up, again (ewalters' fork)", () => {
+  it('lists it again once the last listing landed', () => {
+    const auto = make(loot({ coins: true }));
+    auto.onBlock(block('user-gets-coins', { count: '30', coin: 'silver nobles' }), state());
+    drain();
+    auto.onBlock(block('user-inventory'), state());
+    auto.onBlock(block('user-gets-coins', { count: '9', coin: 'gold crowns' }), state());
+    drain();
+    expect(sent).toEqual(['i', 'i']);
   });
 });

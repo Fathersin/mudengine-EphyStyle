@@ -92,6 +92,8 @@ import type { SessionModule } from './Module';
 
 /** A take's coalesce key, by what it names: the floor read waits on the ones queued (todo 765). */
 const TAKE_KEY = 'loot:take:';
+/** The pack listing a coin pick-up asks for, so the next cut is cut against the server's weight. */
+const WEIGH_KEY = 'loot:weigh';
 
 /**
  * The server's own rule for whether a typed word names a carried thing.
@@ -186,6 +188,12 @@ export interface AutoLootDeps {
   readonly realm?: LootRealm;
   /** A floor item weighed against the gear worn (`floorGear`, todo 77); omitted where no realm data can weigh it. */
   readonly floorGear?: FloorGearReader;
+  /**
+   * One more search of this room (`AutoSearch.again`), for a searched-up pile
+   * refused at its listed count; false where none can go. Omitted, a refused
+   * pile is left.
+   */
+  readonly searchAgain?: () => boolean;
 }
 
 export class AutoLoot implements SessionModule {
@@ -224,6 +232,16 @@ export class AutoLoot implements SessionModule {
    */
   private saidClash = new Set<Denomination>();
 
+  /**
+   * Coins asked for in this room by count, by the word the `get` used: whether
+   * the listing was a search's, and whether a refused count was read again
+   * already. One recount a pile, so a listing that keeps disagreeing with the
+   * server cannot loop.
+   */
+  private readonly counted = new Map<string, { hidden: boolean; recounted: boolean }>();
+  private readonly searchAgain: () => boolean;
+  /** Until when the pack listing a pick-up asked for is owed; 0 once it lands. */
+  private weighOwed = 0;
   private readonly realmItem: (name: string) => ItemEntity;
   private readonly notice: NoticeSink;
   private readonly onTheGround: () => boolean;
@@ -253,6 +271,7 @@ export class AutoLoot implements SessionModule {
     deps: AutoLootDeps
   ) {
     this.realmItem = deps.realmItem ?? ((name) => wireItem(name));
+    this.searchAgain = deps.searchAgain ?? (() => false);
     this.notice = deps.notice ?? (() => {});
     this.onTheGround = deps.onTheGround;
     this.moveOnly = deps.moveOnly;
@@ -334,6 +353,8 @@ export class AutoLoot implements SessionModule {
 
   reset(): void {
     this.attempted.clear();
+    this.counted.clear();
+    this.weighOwed = 0;
     this.shed.clear();
     this.saidClash.clear();
     this.wanted.clear();
@@ -414,6 +435,7 @@ export class AutoLoot implements SessionModule {
     // A new room is a new floor; the memory belongs to the old one.
     if (block.type === 'room-name') {
       this.attempted.clear();
+      this.counted.clear();
       this.found.leftRoom(state);
       return;
     }
@@ -431,6 +453,12 @@ export class AutoLoot implements SessionModule {
     if (block.type === 'user-gets-coins') {
       const coin = block.groups['coin']?.split(' ')[0];
       if (coin) this.attempted.delete(coin.toLowerCase());
+      this.weigh(state);
+      return;
+    }
+    if (block.type === 'user-inventory') this.weighOwed = 0;
+    if (block.type === 'target-missing') {
+      this.recount(block.groups['target'] ?? '');
       return;
     }
     // Down, nothing is taken: `get` is refused there (`GetCommand`). What lands
@@ -516,6 +544,11 @@ export class AutoLoot implements SessionModule {
             const word = this.wordFor(coins.denomination);
             const count = this.coinsThatFit(coins.count, state);
             if (count <= 0) continue;
+            const key = word.toLowerCase();
+            if (!this.attempted.has(key)) {
+              const before = this.counted.get(key);
+              this.counted.set(key, { hidden, recounted: before?.recounted ?? false });
+            }
             this.take(
               `${count} ${word}`,
               t('automation.loot.reasonListed', { item }),
@@ -796,6 +829,56 @@ export class AutoLoot implements SessionModule {
    * `Syntax: GET 5 {Currency}`, while each bare `get lamp` takes one (Ray's
    * log, 2026-11-27).
    */
+  /**
+   * A coin pick-up landed: the pack is listed, so the weight every later cut
+   * and the stop-at-percent read is the server's rather than a running guess
+   * (ewalters' fork, 2026-12-05). One listing however many piles a room had;
+   * the walk does not wait for it, since the ledger's own count of the coins
+   * carries the weight meanwhile.
+   */
+  private weigh(state: CharacterState): void {
+    if (!this.enabled || state.phase !== 'in-game') return;
+    // One already out answers for this pile too.
+    if (Date.now() < this.weighOwed) return;
+    const expiresAt = Date.now() + tuning().loot.expiresMs;
+    this.weighOwed = expiresAt;
+    this.queue.enqueue({
+      command: 'i',
+      priority: 'probe',
+      coalesceKey: WEIGH_KEY,
+      expiresAt,
+      reason: t('automation.loot.reasonWeigh'),
+      decision: 'loot-coins'
+    });
+  }
+
+  /**
+   * `You don't see 4038 silver nobles here.`: a counted `get` past what lies
+   * here is refused whole, and the listing it was read from had gone stale (a
+   * search's total still holding the open coins just taken). The pile is read
+   * again **the way it was first read** — a search for a searched-up pile, the
+   * room again for an open one — and its answer asks again by the new count
+   * (ewalters' fork, 2026-12-05). Once a pile.
+   */
+  private recount(target: string): void {
+    const said = /^\d+ (\S+)/.exec(target.trim());
+    if (said === null) return;
+    const denomination = coinNamed(said[1]!);
+    if (denomination === undefined) return;
+    const key = this.wordFor(denomination).toLowerCase();
+    const pile = this.counted.get(key);
+    if (pile === undefined) return;
+    this.attempted.delete(key);
+    if (pile.recounted) return;
+    pile.recounted = true;
+    const reason = t('automation.loot.reasonRecount', { coin: denomination });
+    if (pile.hidden) {
+      this.searchAgain();
+      return;
+    }
+    this.floor.ask(reason, 'loot-coins');
+  }
+
   private take(
     name: string,
     reason: string,

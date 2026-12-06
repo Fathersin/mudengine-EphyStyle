@@ -16,7 +16,14 @@ import {
   type Room
 } from '../../shared/character';
 import type { BelongingsSink } from '../../shared/belongings';
-import { addCoins, coinsInCopper, quotedInCopper, takeCoins } from '../../shared/coins';
+import {
+  addCoins,
+  coinsInCopper,
+  coinWeight,
+  COINS_PER_WEIGHT,
+  quotedInCopper,
+  takeCoins
+} from '../../shared/coins';
 import { withPileCoins } from '../../shared/deathPile';
 import type { CurrencyEntity } from '../../shared/entities';
 import type { Discovery } from '../../shared/memory';
@@ -209,7 +216,7 @@ export function coinsPickedUp(
    */
   // And off a death pile in reach that is owed the coin (`shared/deathPile.ts`).
   const deathPiles = withPileCoins(s.deathPiles, roomAddress(s.room), denomination, picked);
-  return { ...withCoinCount(s, denomination, picked), room, deathPiles };
+  return { ...withCoinLoad(s, withCoinCount(s, denomination, picked), picked), room, deathPiles };
 }
 
 /**
@@ -238,6 +245,35 @@ export function coinsLetGo(
  * stays uncounted, and a count that would go below zero was stale, so it
  * becomes unknown until the next listing.
  */
+/**
+ * The carried weight moved by the coins that just changed hands (ewalters'
+ * fork, 2026-12-05).
+ *
+ * Coins weigh `COINS_PER_WEIGHT` to one, and that weight is inside the
+ * `Encumbrance:` figure, but only an `i` listing restated it: a loop picking
+ * up 4,027 then 1,138 then 6,543 silver kept the weight of the last listing,
+ * so a weight cap and a stop-at-percent both read the character as far
+ * lighter than it was and it walked itself to the server's limit (Ephyoo in
+ * the bugbear caves). The listing the pick-up asks for (`AutoLoot`) still
+ * replaces this figure; this only keeps it honest until it lands.
+ *
+ * Moved by the change in the purse's weight where every count is read (the
+ * server floors the sum, so 1 + 1 + 1 coins weigh 1 and not 0 + 0 + 0), and
+ * by the lot alone where one is not. An unread weight stays unread.
+ */
+function withCoinLoad(before: CharacterState, after: CharacterState, lot: number): CharacterState {
+  const encumbrance = after.inventory.encumbrance;
+  if (encumbrance === null || lot === 0) return after;
+  const was = coinWeight(before.inventory.coins);
+  const now = coinWeight(after.inventory.coins);
+  const by = was !== null && now !== null ? now - was : Math.trunc(lot / COINS_PER_WEIGHT);
+  if (by === 0) return after;
+  return {
+    ...after,
+    inventory: { ...after.inventory, encumbrance: Math.max(0, encumbrance + by) }
+  };
+}
+
 function withCoinCount(s: CharacterState, denomination: Denomination, by: number): CharacterState {
   const known = s.inventory.coins[denomination];
   if (known === null) return s;
@@ -261,7 +297,8 @@ function coinsHanded(
 ): CharacterState {
   const denomination = coinNamed(coin);
   if (denomination === undefined) return s;
-  const counted = withCoinCount(s, denomination, received ? count : -count);
+  const lot = received ? count : -count;
+  const counted = withCoinLoad(s, withCoinCount(s, denomination, lot), lot);
   const copper = quotedInCopper(`${count} ${coin}`);
   if (received) return copper === null ? counted : (withSpend(counted, copper) ?? counted);
   // The server let the coins go, so a purse that held fewer was stale: unknown, never 0.

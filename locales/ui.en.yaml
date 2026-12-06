@@ -9171,6 +9171,8 @@ automation:
       or take {coin} off the discard list.'
     reasonConvert: 'loot: using {item} to convert cash'
     reasonListed: 'loot: {item} listed here'
+    reasonWeigh: 'loot: coins picked up, read the pack weight'
+    reasonRecount: 'loot: the {coin} count listed was refused, read it again'
     # A supply the pack is under the ceiling of, found rather than bought.
     reasonStocking: 'loot: {item} here, {have} carried of {max} kept'
     reasonWorth: 'loot: {item} is over the value threshold'

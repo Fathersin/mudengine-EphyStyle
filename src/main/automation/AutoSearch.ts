@@ -235,6 +235,27 @@ export class AutoSearch implements SessionModule {
   }
 
   /**
+   * One more search of this room, past its budget: a pile a search turned up
+   * was refused at the count it listed (`You don't see 4038 silver nobles
+   * here.`), so its real count is read again the way it was first read
+   * (ewalters' fork, 2026-12-05). The same intent and hold as any search, so
+   * the walk waits for the answer. False where no search is wanted now.
+   */
+  again(): boolean {
+    const state = this.events.stateNow();
+    const here = whereIsThis(state);
+    if (here === null || here !== this.room) return false;
+    const spent = this.tries;
+    this.tries = Math.min(this.tries, Math.max(0, this.config.tries - 1));
+    if (this.wanted(state) === null) {
+      this.tries = spent;
+      return false;
+    }
+    this.offer(here, 'probe');
+    return true;
+  }
+
+  /**
    * A walk is about to step out of this room: the search goes first, in the
    * step's band, so the server runs it here and before the walk's `sn` (todo
    * 120). Same intent and key as the status line's, so the two are one search.
