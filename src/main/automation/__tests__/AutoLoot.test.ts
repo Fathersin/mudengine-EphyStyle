@@ -1541,24 +1541,63 @@ describe("a pile read again after the server refused its count (ewalters' fork)"
   });
 });
 
-describe("the pack read after coins are picked up (ewalters' fork)", () => {
-  it('lists the pack once however many piles a room had', () => {
-    const auto = make(loot({ coins: true }));
+describe("when the pack is listed again (ewalters' fork)", () => {
+  let progress: { status: 'idle' | 'running' | 'stopped'; laps: number } = {
+    status: 'idle',
+    laps: 0
+  };
+  const looping = (config: LootConfig): AutoLoot =>
+    floored(
+      (floor) =>
+        new AutoLoot(config, NO_SUPPLIES, true, queue, {
+          onTheGround: () => false,
+          moveOnly: () => false,
+          realm: REALM_WORDS,
+          floor,
+          lap: () => progress
+        })
+    );
+  beforeEach(() => {
+    progress = { status: 'idle', laps: 0 };
+  });
+
+  it('does not list it after a pick-up that took what was asked', () => {
+    const auto = looping(loot({ coins: true }));
+    auto.onBlock(block('room-hidden-items', { items: '30 silver nobles' }), state());
     auto.onBlock(block('user-gets-coins', { count: '30', coin: 'silver nobles' }), state());
     auto.onBlock(block('user-gets-coins', { count: '9', coin: 'gold crowns' }), state());
     drain();
-    expect(sent).toEqual(['i']);
+    expect(sent).toEqual(['get 30 silver']);
   });
-});
 
-describe("the pack read after coins are picked up, again (ewalters' fork)", () => {
-  it('lists it again once the last listing landed', () => {
-    const auto = make(loot({ coins: true }));
-    auto.onBlock(block('user-gets-coins', { count: '30', coin: 'silver nobles' }), state());
+  /* Ephyoo, 2026-12-05: `get 1848 silver` took 906, then piles took 0. */
+  it('lists it when the server handed over fewer than asked', () => {
+    const auto = looping(loot({ coins: true }));
+    auto.onBlock(block('room-hidden-items', { items: '1848 silver nobles' }), state());
+    auto.onBlock(block('user-gets-coins', { count: '906', coin: 'silver nobles' }), state());
+    drain();
+    expect(sent).toEqual(['get 1848 silver', 'i']);
+  });
+
+  it('lists it at the top of each lap, once', () => {
+    const auto = looping(loot({ coins: true }));
+    progress = { status: 'running', laps: 0 };
+    auto.onBlock(block('room-name'), state());
     drain();
     auto.onBlock(block('user-inventory'), state());
-    auto.onBlock(block('user-gets-coins', { count: '9', coin: 'gold crowns' }), state());
+    auto.onBlock(block('room-name'), state());
+    drain();
+    expect(sent).toEqual(['i']);
+    progress = { status: 'running', laps: 1 };
+    auto.onBlock(block('room-name'), state());
     drain();
     expect(sent).toEqual(['i', 'i']);
+  });
+
+  it('never lists it off a loop', () => {
+    const auto = looping(loot({ coins: true }));
+    auto.onBlock(block('room-name'), state());
+    drain();
+    expect(sent).toEqual([]);
   });
 });

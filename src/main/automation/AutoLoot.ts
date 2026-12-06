@@ -89,6 +89,7 @@ import { FoundGear } from './FoundGear';
 import { FoundSupplies } from './FoundSupplies';
 import type { SupplyListWriter } from '../../shared/supplies';
 import type { SessionModule } from './Module';
+import type { LoopProgress } from '../../shared/loops';
 
 /** A take's coalesce key, by what it names: the floor read waits on the ones queued (todo 765). */
 const TAKE_KEY = 'loot:take:';
@@ -194,6 +195,8 @@ export interface AutoLootDeps {
    * pile is left.
    */
   readonly searchAgain?: () => boolean;
+  /** The loop running, read for its lap count (`LoopRunner.progress`); omitted, no lap ever starts. */
+  readonly lap?: () => Pick<LoopProgress, 'status' | 'laps'>;
 }
 
 export class AutoLoot implements SessionModule {
@@ -238,8 +241,14 @@ export class AutoLoot implements SessionModule {
    * already. One recount a pile, so a listing that keeps disagreeing with the
    * server cannot loop.
    */
-  private readonly counted = new Map<string, { hidden: boolean; recounted: boolean }>();
+  private readonly counted = new Map<
+    string,
+    { hidden: boolean; asked: number; recounted: boolean }
+  >();
   private readonly searchAgain: () => boolean;
+  private readonly lap: () => Pick<LoopProgress, 'status' | 'laps'>;
+  /** The lap the pack was last listed at the top of; null before any. */
+  private weighedLap: number | null = null;
   /** Until when the pack listing a pick-up asked for is owed; 0 once it lands. */
   private weighOwed = 0;
   private readonly realmItem: (name: string) => ItemEntity;
@@ -272,6 +281,7 @@ export class AutoLoot implements SessionModule {
   ) {
     this.realmItem = deps.realmItem ?? ((name) => wireItem(name));
     this.searchAgain = deps.searchAgain ?? (() => false);
+    this.lap = deps.lap ?? (() => ({ status: 'idle', laps: 0 }));
     this.notice = deps.notice ?? (() => {});
     this.onTheGround = deps.onTheGround;
     this.moveOnly = deps.moveOnly;
@@ -437,6 +447,7 @@ export class AutoLoot implements SessionModule {
       this.attempted.clear();
       this.counted.clear();
       this.found.leftRoom(state);
+      this.lapTop(state);
       return;
     }
     // The pack confirming the last `get` asked frees the name for the next drop.
@@ -453,7 +464,10 @@ export class AutoLoot implements SessionModule {
     if (block.type === 'user-gets-coins') {
       const coin = block.groups['coin']?.split(' ')[0];
       if (coin) this.attempted.delete(coin.toLowerCase());
-      this.weigh(state);
+      const denomination = coin ? coinNamed(coin) : undefined;
+      const pile = denomination && this.counted.get(this.wordFor(denomination).toLowerCase());
+      const picked = Number(block.groups['count'] ?? NaN);
+      if (pile && Number.isFinite(picked) && picked < pile.asked) this.weigh(state);
       return;
     }
     if (block.type === 'user-inventory') this.weighOwed = 0;
@@ -547,7 +561,11 @@ export class AutoLoot implements SessionModule {
             const key = word.toLowerCase();
             if (!this.attempted.has(key)) {
               const before = this.counted.get(key);
-              this.counted.set(key, { hidden, recounted: before?.recounted ?? false });
+              this.counted.set(key, {
+                hidden,
+                asked: count,
+                recounted: before?.recounted ?? false
+              });
             }
             this.take(
               `${count} ${word}`,
@@ -820,22 +838,26 @@ export class AutoLoot implements SessionModule {
   }
 
   /**
-   * Asks for `count` of `name`: one `get <count> <name>` where the server
-   * reads the count, else one bare `get <name>` each.
-   *
-   * `ItemContainer.GetItemStacks` reads a leading count and takes that many
-   * from a stack holding at least it, open or hidden (GreaterMUD source).
-   * MajorMUD reads a count only for coins and answers `get 5 brass lamp` with
-   * `Syntax: GET 5 {Currency}`, while each bare `get lamp` takes one (Ray's
-   * log, 2026-11-27).
+   * The pack listed, so the weight every later cut and the stop-at-percent
+   * read is the server's rather than the ledger's running count (ewalters'
+   * fork, 2026-12-05). Asked in two places only, because every `i` is a
+   * command out of the budget the fighting is done from: when the server
+   * handed over fewer coins than a counted `get` asked for (`You picked up
+   * 0 silver nobles`, the count having been cut against a weight that was
+   * wrong), and at the top of each lap. The walk does not wait for it.
    */
-  /**
-   * A coin pick-up landed: the pack is listed, so the weight every later cut
-   * and the stop-at-percent read is the server's rather than a running guess
-   * (ewalters' fork, 2026-12-05). One listing however many piles a room had;
-   * the walk does not wait for it, since the ledger's own count of the coins
-   * carries the weight meanwhile.
-   */
+  /** A room entered on a running loop: the first of a new lap lists the pack. */
+  private lapTop(state: CharacterState): void {
+    const { status, laps } = this.lap();
+    if (status !== 'running') {
+      this.weighedLap = null;
+      return;
+    }
+    if (laps === this.weighedLap) return;
+    this.weighedLap = laps;
+    this.weigh(state);
+  }
+
   private weigh(state: CharacterState): void {
     if (!this.enabled || state.phase !== 'in-game') return;
     // One already out answers for this pile too.
@@ -879,6 +901,16 @@ export class AutoLoot implements SessionModule {
     this.floor.ask(reason, 'loot-coins');
   }
 
+  /**
+   * Asks for `count` of `name`: one `get <count> <name>` where the server
+   * reads the count, else one bare `get <name>` each.
+   *
+   * `ItemContainer.GetItemStacks` reads a leading count and takes that many
+   * from a stack holding at least it, open or hidden (GreaterMUD source).
+   * MajorMUD reads a count only for coins and answers `get 5 brass lamp` with
+   * `Syntax: GET 5 {Currency}`, while each bare `get lamp` takes one (Ray's
+   * log, 2026-11-27).
+   */
   private take(
     name: string,
     reason: string,
