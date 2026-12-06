@@ -307,9 +307,14 @@ export const DECISION_SETTINGS = {
   'loot-coins': [
     'automation.loot.coins',
     'automation.loot.coinKinds',
-    'automation.loot.stopAtGrade'
+    'automation.loot.stopAtGrade',
+    'automation.loot.stopAtPercent'
   ],
-  'loot-hidden-coins': ['automation.loot.coins', 'automation.loot.coinKinds'],
+  'loot-hidden-coins': [
+    'automation.loot.coins',
+    'automation.loot.coinKinds',
+    'automation.loot.stopAtPercent'
+  ],
   'loot-listed': ['automation.loot.items', 'automation.loot.maxEncumbrance'],
   'loot-stocking': [
     'automation.supplies.enabled',

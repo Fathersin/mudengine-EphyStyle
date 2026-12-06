@@ -1267,6 +1267,13 @@ automation:
     # of coins; the next listing re-reads the grade.
     stopAtGrade: never
 
+    # The same stop as a figure: once what the character carries is at least
+    # this percent of the most it can carry (`Encumbrance: 1956/5472`), 1-100.
+    # 0 leaves the decision to `stopAtGrade`. The grades hide where they change
+    # (Light ends near a third of capacity on Paradigm) and going Medium costs
+    # accuracy, so a load tuned by hand wants the number. (mudengine-fs fork)
+    stopAtPercent: 0
+
     # An item that turns small coin into large -- GreaterMUD's `coin bag`, which
     # Daeron Darksong drops (3 uses). Blank never converts, and MajorMUD has no
     # such item.
@@ -1433,6 +1440,11 @@ automation:
     depositThresholdCopper: 50000
     keepCopper: 500
     bank: 0
+    # A bank run is due once what the character carries is at least this
+    # percent of the most it can carry, 1-100; 0 is off. A weight rather than a
+    # purse figure, because what a loop runs out of is room to carry. The loop's
+    # bank errand acts on it. (mudengine-fs fork)
+    atPercent: 0
 
   # Answering the `@` commands another player's client sends this one --
   # MegaMUD's remote control, spoken over the game's own chat channels. This

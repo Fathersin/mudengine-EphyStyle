@@ -6582,6 +6582,8 @@ settings:
     lootGradeNever: Never
     lootStopAtGradeHint: Stops picking up coins once your inventory shows your load this heavy.
     lootStopAtGradeLabel: Stop Cash Pickup At
+    lootStopAtPercentHint: Stops picking up coins once what you carry reaches this percent of your limit. 0 uses the grade setting instead.
+    lootStopAtPercentLabel: Or At Weight
     lootMinPriceHint: Also picks up anything the world data values at or above this.
     lootMinPriceLabel: Auto-Get Over Value
     lootMaxEncumbranceHint: Never picks up anything heavier, whatever the list says.

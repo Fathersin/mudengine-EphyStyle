@@ -1090,3 +1090,18 @@ describe('Auto-Rest and the journey holds', () => {
     ).toBe(false);
   });
 });
+
+/* ewalters' fork: the two weight percents, 0 off, clamped to 1–100. */
+describe('the weight percents (fork)', () => {
+  it('default to off and are clamped to a percent', () => {
+    expect(normalizeConfig({}).automation.loot.stopAtPercent).toBe(0);
+    expect(normalizeConfig({}).automation.banking.atPercent).toBe(0);
+    const set = normalizeConfig({
+      automation: { loot: { stopAtPercent: 95 }, banking: { atPercent: 250 } }
+    }).automation;
+    expect(set.loot.stopAtPercent).toBe(95);
+    expect(set.banking.atPercent).toBe(100);
+    const negative = normalizeConfig({ automation: { banking: { atPercent: -5 } } }).automation;
+    expect(negative.banking.atPercent).toBe(0);
+  });
+});

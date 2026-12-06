@@ -627,6 +627,8 @@ export interface ProfileDraft {
     upgrades: boolean;
     gearWeights: GearWeights;
     stopAtGrade: EncumbranceGate;
+    /** 0 leaves it to `stopAtGrade`; 1–100 stops at that percent of capacity. */
+    stopAtPercent: number;
     convertWith: string;
     convertAt: EncumbranceGate;
   };
@@ -645,6 +647,8 @@ export interface ProfileDraft {
     keepCopper: number;
     /** The chosen counter's shop row; 0 is whichever one it is standing at. */
     bank: number;
+    /** A bank run is due at this percent of capacity; 0 is off. */
+    atPercent: number;
   };
   /**
    * The loops this character walks — `automation.loops`.
@@ -1267,6 +1271,7 @@ export function asProfileDraft(value: unknown): ProfileDraft | null {
           )
         : [],
       stopAtGrade: asGate(loot['stopAtGrade']),
+      stopAtPercent: Math.max(0, Math.min(100, Math.round(Number(loot['stopAtPercent']) || 0))),
       convertWith: text(loot['convertWith']).slice(0, 40),
       convertAt: asGate(loot['convertAt']),
       items: words(loot['items'], 32),
@@ -1312,7 +1317,8 @@ export function asProfileDraft(value: unknown): ProfileDraft | null {
         0,
         Math.min(1_000_000_000, Math.round(Number(banking['keepCopper']) || 0))
       ),
-      bank: Math.max(0, Math.min(1_000_000, Math.round(Number(banking['bank']) || 0)))
+      bank: Math.max(0, Math.min(1_000_000, Math.round(Number(banking['bank']) || 0))),
+      atPercent: Math.max(0, Math.min(100, Math.round(Number(banking['atPercent']) || 0)))
     },
     // The options file's own reading, nameless rows dropped as a potion's are.
     supplies: normalizeSupplies(value['supplies']),

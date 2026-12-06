@@ -75,7 +75,7 @@ import type { DecisionKind, NoticeSink } from '../../shared/decisionSettings';
 import { encumbranceAtLeast, type EncumbranceGate, type LootConfig } from '../../shared/config';
 import { type SuppliesConfig } from '../../shared/packConfig';
 import { carriedCount, stockCeiling } from '../../shared/supplies';
-import { countThatFits } from '../../shared/carrying';
+import { countThatFits, loadAtLeast } from '../../shared/carrying';
 import { coinNamed, type Denomination } from '../../shared/character';
 import { COINS_PER_WEIGHT, coinPile, type CoinReader } from '../../shared/coins';
 import { countedAsks, type RealmFamily, type ServerFamily } from '../../shared/realm';
@@ -701,6 +701,16 @@ export class AutoLoot implements SessionModule {
     // it is left alone rather than guessed at — the rule the pack's own coin
     // counting already follows.
     if (wanted === undefined || !(run?.kinds ?? coinKinds).includes(wanted)) return false;
+    /*
+     * The percent where the player set one (ewalters' fork): the figure itself
+     * rather than the grade word it falls under. A cash run's own `until` is a
+     * grade and still decides while the run collects.
+     */
+    const { stopAtPercent } = this.config;
+    if (run === null && stopAtPercent > 0) {
+      const { encumbrance, encumbranceMax } = state.inventory;
+      return !loadAtLeast(stopAtPercent, encumbrance, encumbranceMax);
+    }
     return !encumbranceAtLeast(run?.until ?? stopAtGrade, state.inventory.encumbranceWord);
   }
 

@@ -785,6 +785,52 @@ describe('choosing which cash to take', () => {
     expect(sent).toEqual(['get 15 copper', 'get 2 gold']);
   });
 
+  /* ewalters' fork: the stop as the figure itself, ahead of the grade word. */
+  describe('stopping at a percent of what can be carried', () => {
+    const carrying = (encumbrance: number, word = 'Medium'): CharacterState => {
+      const base = state();
+      return {
+        ...base,
+        inventory: { ...base.inventory, encumbrance, encumbranceMax: 5472, encumbranceWord: word }
+      };
+    };
+
+    it('stops at the percent, and not before', () => {
+      const auto = make(loot({ coins: true, stopAtPercent: 90 }));
+      auto.onBlock(dropped(1, 'gold'), carrying(4924)); // 89.98%
+      drain();
+      expect(sent).toEqual(['get gold']);
+
+      sent.length = 0;
+      const full = make(loot({ coins: true, stopAtPercent: 90 }));
+      full.onBlock(dropped(1, 'gold'), carrying(4925)); // 90.0%
+      drain();
+      expect(sent).toEqual([]);
+    });
+
+    it('decides instead of the grade when set', () => {
+      // Medium would stop it by grade; 36% is under the 90% asked for.
+      const auto = make(loot({ coins: true, stopAtGrade: 'medium', stopAtPercent: 90 }));
+      auto.onBlock(dropped(1, 'gold'), carrying(1956, 'Medium'));
+      drain();
+      expect(sent).toEqual(['get gold']);
+    });
+
+    it('leaves the grade to decide at 0', () => {
+      const auto = make(loot({ coins: true, stopAtGrade: 'medium', stopAtPercent: 0 }));
+      auto.onBlock(dropped(1, 'gold'), carrying(1956, 'Medium'));
+      drain();
+      expect(sent).toEqual([]);
+    });
+
+    it('takes coins while the pack is unread', () => {
+      const auto = make(loot({ coins: true, stopAtPercent: 90 }));
+      auto.onBlock(dropped(1, 'gold'), state());
+      drain();
+      expect(sent).toEqual(['get gold']);
+    });
+  });
+
   describe('stopping once the load is graded', () => {
     const loaded = (word: string | null): CharacterState => {
       const base = state();

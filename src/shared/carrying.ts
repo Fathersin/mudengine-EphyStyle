@@ -22,3 +22,30 @@ export function countThatFits(
   }
   return Math.max(0, Math.floor((encumbranceMax - 1 - encumbrance) / weight));
 }
+
+/**
+ * The carried weight as a percent of the most the character can carry, or
+ * null while either figure is unread (ewalters' fork, 2026-12-05).
+ */
+export function carriedPercent(
+  encumbrance: number | null,
+  encumbranceMax: number | null
+): number | null {
+  if (encumbrance === null || encumbranceMax === null || encumbranceMax <= 0) return null;
+  return (encumbrance * 100) / encumbranceMax;
+}
+
+/**
+ * Whether the load has reached `percent` of capacity. 0 (or less) is *off* and
+ * never reached; an unread pack is not loaded, for `encumbranceAtLeast`'s
+ * reason — unknown is not encumbered.
+ */
+export function loadAtLeast(
+  percent: number,
+  encumbrance: number | null,
+  encumbranceMax: number | null
+): boolean {
+  if (percent <= 0) return false;
+  const carried = carriedPercent(encumbrance, encumbranceMax);
+  return carried !== null && carried >= percent;
+}

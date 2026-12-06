@@ -138,6 +138,19 @@ export default function CarrySections({
             options={GRADE_OPTIONS()}
             value={loot.stopAtGrade}
           />
+          <NumberField
+            hint={t('settings.movement.lootStopAtPercentHint')}
+            label={t('settings.movement.lootStopAtPercentLabel')}
+            name={id('loot-stop-percent')}
+            setting="automation.loot.stopAtPercent"
+            unit="percent"
+            onChange={(value) =>
+              setLoot({
+                stopAtPercent: Math.max(0, Math.min(100, Number.parseInt(value, 10) || 0))
+              })
+            }
+            value={String(loot.stopAtPercent)}
+          />
           <TextField
             hint={t('settings.movement.lootConvertWithHint')}
             label={t('settings.movement.lootConvertWithLabel')}
