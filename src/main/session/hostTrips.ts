@@ -270,6 +270,32 @@ export function hostTrips(
 }
 
 /**
+ * How far a loop's bank run looks for a bank, in moves. The cash run's
+ * `bankSteps` (40) is for a token's landing beside one; a loop is wherever the
+ * hunting is, and the bugbear caves are 55 to 66 moves from Godfrey, so 40
+ * found none and the run never started (ewalters' fork, 2026-12-05).
+ */
+const BANK_RUN_MOVES = 400;
+
+/**
+ * The bank a loop's run walks to: the one chosen in the settings
+ * (`banking.bank`) where it is in reach, else the nearest.
+ */
+function bankFromLoop(parts: HostTripParts): { room: RoomId; name: string } | null {
+  const { errands, tracker } = parts.modules();
+  const here = roomAddress(tracker.current.room);
+  const reach = errands.tripReach();
+  const graph = parts.modules().world;
+  if (here === null || reach === null || graph === undefined) return null;
+  const near = nearestOf(graph.banks(), reach.within(here, BANK_RUN_MOVES));
+  const chosen = parts.config().banking.bank;
+  const best = near.find((each) => each.place.shop === chosen) ?? near[0];
+  return best === undefined
+    ? null
+    : { room: roomId(best.place.map, best.place.room), name: best.place.name };
+}
+
+/**
  * The mid-loop bank run's planner: the leg, run off the rounds; the nearest
  * bank and the deposit as the cash run has them; the settings as they stand;
  * and the run's switch, turned off for the way and back on at the loop.
@@ -277,7 +303,6 @@ export function hostTrips(
 function bankRunPlanner(parts: HostTripParts): BankRunPlanner {
   const m = parts.modules;
   const legs = legPlanner(m);
-  const { nearestBank } = cashRunPlanner(parts);
   return {
     ...legs,
     current: () => m().tracker.current,
@@ -289,7 +314,7 @@ function bankRunPlanner(parts: HostTripParts): BankRunPlanner {
     escaping: () => m().travel.escaping,
     busy: parts.busy,
     release: parts.release,
-    nearestBank,
+    nearestBank: () => bankFromLoop(parts),
     deposit: (keep, state) => m().deposit.request(keep, 'probe', state, true, 'bank-run'),
     combatOffForRun: () => m().travel.combatOffForRun(),
     combatOnAfterRun: (arrived) => m().travel.combatOnAfterRun(arrived)
