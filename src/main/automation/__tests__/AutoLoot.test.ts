@@ -204,7 +204,7 @@ describe('coins on the floor', () => {
       state()
     );
     drain();
-    expect(sent).toEqual(['get silver', 'get copper']);
+    expect(sent).toEqual(['get 5 silver', 'get 17 copper']);
   });
 
   it('does nothing when coins are off, or automation is off', () => {
@@ -252,15 +252,16 @@ describe('cash a search turned up', () => {
   });
 
   /*
-   * And the open floor keeps the bare form, which is the whole reason the two
-   * listings are told apart: a drop line states one pile while the floor may
-   * hold several, so a counted get there would take one and leave the rest.
+   * ewalters' fork: the open floor asks by the listing's count too. The
+   * listing states the room's whole holding of the coin, so the count takes
+   * the lot, and a search answer misread as an open floor still gets the form
+   * hidden coins need. Drop lines (`room-coins`) stay bare.
    */
-  it('leaves the open floor asking bare', () => {
+  it('asks the open floor by its count too', () => {
     const auto = make(loot({ coins: true }));
     auto.onBlock(block('room-items', { items: '4 copper farthings' }), state());
     drain();
-    expect(sent).toEqual(['get copper']);
+    expect(sent).toEqual(['get 4 copper']);
   });
 
   /* Items are unaffected — `get silver` off a search took `silver ring`. */
@@ -290,6 +291,48 @@ describe('cash a search turned up', () => {
   });
 });
 
+describe("a listed pile, cut to what can be carried (ewalters' fork)", () => {
+  const carrying = (encumbrance: number, encumbranceMax: number): CharacterState => {
+    const base = state();
+    return { ...base, inventory: { ...base.inventory, encumbrance, encumbranceMax } };
+  };
+
+  /* Ephyoo, bugbear caves 2026-12-05: search answers sent on arrival were read
+     as open floors and asked for bare, which hidden coins refuse. */
+  it.each([
+    ['109 gold crowns, 350 silver nobles, 2001 copper farthings', 'get 109 gold'],
+    ['128 gold crowns, 426 silver nobles', 'get 128 gold'],
+    ['76 gold crowns, 342 silver nobles', 'get 76 gold']
+  ])('asks %s by count even when read as an open floor', (items, expected) => {
+    const auto = make(loot({ coins: true, coinKinds: ['runic', 'platinum', 'gold'] }));
+    auto.onBlock(block('room-items', { items }), state());
+    drain();
+    expect(sent).toEqual([expected]);
+  });
+
+  it('cuts a pile to the free weight, three coins to one', () => {
+    const auto = make(loot({ coins: true, coinKinds: ['gold'] }));
+    // 5472 max, 3545 carried: 1926 free, 5778 coins fit of 5838 listed.
+    auto.onBlock(block('room-hidden-items', { items: '5838 gold crowns' }), carrying(3545, 5472));
+    drain();
+    expect(sent).toEqual(['get 5778 gold']);
+  });
+
+  it('asks for nothing when nothing more fits', () => {
+    const auto = make(loot({ coins: true, coinKinds: ['gold'] }));
+    auto.onBlock(block('room-hidden-items', { items: '40 gold crowns' }), carrying(5471, 5472));
+    drain();
+    expect(sent).toEqual([]);
+  });
+
+  it('takes the whole listing while the pack is unread', () => {
+    const auto = make(loot({ coins: true, coinKinds: ['gold'] }));
+    auto.onBlock(block('room-hidden-items', { items: '5838 gold crowns' }), state());
+    drain();
+    expect(sent).toEqual(['get 5838 gold']);
+  });
+});
+
 describe('asking once', () => {
   it('does not ask again for a name the server already refused in this room', () => {
     const auto = make(loot({ coins: true }));
@@ -297,7 +340,7 @@ describe('asking once', () => {
     drain();
     auto.onBlock(block('room-items', { items: '15 copper farthings' }), state());
     drain();
-    expect(sent).toEqual(['get copper']);
+    expect(sent).toEqual(['get 15 copper']);
   });
 
   it('asks again in a new room', () => {
@@ -307,7 +350,7 @@ describe('asking once', () => {
     auto.onBlock(block('room-name', { name: 'Somewhere Else' }), state());
     auto.onBlock(block('room-items', { items: '15 copper farthings' }), state());
     drain();
-    expect(sent).toEqual(['get copper', 'get copper']);
+    expect(sent).toEqual(['get 15 copper', 'get 15 copper']);
   });
 
   it('asks again once the pack confirmed the last pick-up', () => {
@@ -679,14 +722,14 @@ describe('telling a coin pile from a thing that is merely made of one', () => {
     const auto = make(loot({ coins: true, items: ['gold ring'] }));
     auto.onBlock(noticed('15 copper farthings', 'gold ring'), state());
     drain();
-    expect(sent).toEqual(['get copper', 'get gold ring']);
+    expect(sent).toEqual(['get 15 copper', 'get gold ring']);
   });
 
   it('reads a bare drop line as coins, as the wire prints it', () => {
     const auto = make(loot({ coins: true }));
     auto.onBlock(noticed('18 gold'), state());
     drain();
-    expect(sent).toEqual(['get gold']);
+    expect(sent).toEqual(['get 18 gold']);
   });
 
   it('does not read a thing named after a metal as coins', () => {
@@ -702,7 +745,7 @@ describe('telling a coin pile from a thing that is merely made of one', () => {
     const auto = make(loot({ coins: true, coinKinds: ['platinum', 'copper'] }));
     auto.onBlock(noticed('5 platinum key', '3 copper key', '2 platinum pieces'), state());
     drain();
-    expect(sent).toEqual(['get platinum']);
+    expect(sent).toEqual(['get 2 platinum']);
   });
 });
 
@@ -722,7 +765,7 @@ describe('choosing which cash to take', () => {
     const auto = make(loot({ coins: true, coinKinds: ['gold', 'platinum'] }));
     auto.onBlock(noticed('15 copper farthings', '2 gold crowns', '1 platinum piece'), state());
     drain();
-    expect(sent).toEqual(['get gold', 'get platinum']);
+    expect(sent).toEqual(['get 2 gold', 'get 1 platinum']);
   });
 
   /* An empty list is a real answer, and it takes nothing — the settings screen
@@ -739,7 +782,7 @@ describe('choosing which cash to take', () => {
     const auto = make(loot({ coins: true }));
     auto.onBlock(noticed('15 copper farthings', '2 gold crowns'), state());
     drain();
-    expect(sent).toEqual(['get copper', 'get gold']);
+    expect(sent).toEqual(['get 15 copper', 'get 2 gold']);
   });
 
   describe('stopping once the load is graded', () => {
@@ -795,16 +838,16 @@ describe("a cash run's coins", () => {
     auto.collectCoins(['platinum'], 'heavy');
     auto.onBlock(noticed('15 copper farthings', '1 platinum piece'), state());
     drain();
-    expect(sent).toEqual(['get platinum']);
+    expect(sent).toEqual(['get 1 platinum']);
     auto.onBlock(block('room-name'), state());
     auto.onBlock(noticed('2 platinum pieces'), heavy());
     drain();
-    expect(sent).toEqual(['get platinum']);
+    expect(sent).toEqual(['get 1 platinum']);
     auto.collectCoinsAsConfigured();
     auto.onBlock(block('room-name'), state());
     auto.onBlock(noticed('2 platinum pieces'), state());
     drain();
-    expect(sent).toEqual(['get platinum']);
+    expect(sent).toEqual(['get 1 platinum']);
   });
 
   it('does not shed a coin the run collects', () => {

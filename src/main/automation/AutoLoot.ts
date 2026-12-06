@@ -77,7 +77,7 @@ import { type SuppliesConfig } from '../../shared/packConfig';
 import { carriedCount, stockCeiling } from '../../shared/supplies';
 import { countThatFits } from '../../shared/carrying';
 import { coinNamed, type Denomination } from '../../shared/character';
-import { coinPile, type CoinReader } from '../../shared/coins';
+import { COINS_PER_WEIGHT, coinPile, type CoinReader } from '../../shared/coins';
 import { countedAsks, type RealmFamily, type ServerFamily } from '../../shared/realm';
 import { bareName, countedName } from '../../shared/items';
 import { nameAnswersTo } from '../../shared/world';
@@ -476,20 +476,32 @@ export class AutoLoot implements SessionModule {
 
     if (block.type === 'room-items' || block.type === 'room-hidden-items') {
       /*
-       * A search's finds are the same sentence and a different floor, and the
-       * difference reaches the wire in one place: **hidden coins refuse a bare
-       * `get` and want the quantity.** Measured on the live realm, the same
-       * room twice — `get copper` answered `You don't see any copper
-       * farthings` while `4 copper farthings` sat in the listing, and `g 4 cop`
-       * took them. Seven of seven bare gets at searched-up coins were refused
-       * that way across the recorded sessions.
+       * **Coins on a floor listing are always asked for by the listing's own
+       * count** (`get 109 gold`), open or hidden alike (ewalters' fork,
+       * 2026-12-05).
        *
-       * The count is **not** used for coins lying in the open, and that is the
-       * whole reason the two listings are told apart. A drop line states one
-       * pile (`18 gold drop to the ground.`) while the floor may hold several,
-       * so `get 18 gold` would take one and walk away from the rest, where the
-       * bare `get gold` takes the lot — and the bare form is proven there,
-       * hundreds of times over, in the same recordings.
+       * Hidden coins refuse a bare `get` and want the quantity — measured on
+       * the live realm (`get copper` refused, `g 4 cop` took them; seven of
+       * seven bare gets at searched-up coins refused). Upstream therefore
+       * branched on *which* listing this is, and that depends on the
+       * classifier still remembering a `search` is out when its answer
+       * arrives. On a loop it often does not: a search sent on arrival had its
+       * answer read as an open floor, the bare `get gold` was refused, and the
+       * pile was left behind (Ephyoo in the bugbear caves, 2026-12-05: 109,
+       * 128 and 76 gold missed, every one a search sent on arrival).
+       *
+       * The counted form is right for the open floor too. The listing states
+       * the room's whole holding of each coin, so `get <that many>` takes the
+       * lot — the reason upstream kept the open floor bare was a *drop line*
+       * (`18 gold drop to the ground.`), which names one pile; drop lines still
+       * go out bare (`room-coins`, above). With one form for both, the hidden /
+       * open question no longer decides whether coins are picked up.
+       *
+       * The count is cut to what the character can carry (`COINS_PER_WEIGHT`
+       * coins to one unit of weight): the server refuses a counted `get` whole
+       * past the free weight, so asking for a 5,838 pile at 64% would take
+       * nothing rather than the part that fits. What is left stays listed for
+       * the next trip.
        */
       const hidden = block.type === 'room-hidden-items';
       const items = (block.groups['items'] ?? '')
@@ -502,8 +514,10 @@ export class AutoLoot implements SessionModule {
         if (coins !== null) {
           if (this.wantsCoin(coins.denomination, state)) {
             const word = this.wordFor(coins.denomination);
+            const count = this.coinsThatFit(coins.count, state);
+            if (count <= 0) continue;
             this.take(
-              hidden ? `${coins.count} ${word}` : word,
+              `${count} ${word}`,
               t('automation.loot.reasonListed', { item }),
               hidden ? 'loot-hidden-coins' : 'loot-coins',
               // Keyed on the denomination whichever form goes out, so one
@@ -715,6 +729,19 @@ export class AutoLoot implements SessionModule {
       reason: t('automation.loot.reasonConvert', { item: held.name }),
       decision: 'loot-convert'
     });
+  }
+
+  /**
+   * How many of a listed coin pile to ask for: the whole listing, cut to the
+   * free weight where the pack has been read (`COINS_PER_WEIGHT` coins weigh
+   * one). An unread pack cuts nothing — the server's refusal is then the
+   * answer, as it was before the cut existed.
+   */
+  private coinsThatFit(listed: number, state: CharacterState): number {
+    const { encumbrance, encumbranceMax } = state.inventory;
+    if (encumbrance === null || encumbranceMax === null) return listed;
+    const free = Math.max(0, encumbranceMax - 1 - encumbrance);
+    return Math.min(listed, free * COINS_PER_WEIGHT);
   }
 
   /** The realm's word for a coin the line named, as `get` wants it. */
