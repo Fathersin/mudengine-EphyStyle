@@ -750,7 +750,19 @@ export class AutoLoot implements SessionModule {
   private coinsThatFit(listed: number, state: CharacterState): number {
     const { encumbrance, encumbranceMax } = state.inventory;
     if (encumbrance === null || encumbranceMax === null) return listed;
-    const free = Math.max(0, encumbranceMax - 1 - encumbrance);
+    /*
+     * Up to the player's stop percent where one is set, so a single large pile
+     * lands on the line rather than past it (17,550 hidden silver from 40%
+     * would otherwise fill the pack to the brim); else up to the server's
+     * limit, which refuses a counted `get` past it whole. A cash run collects
+     * to its own grade, so it keeps the server's limit.
+     */
+    const { stopAtPercent } = this.config;
+    const ceiling =
+      this.coinsFor === null && stopAtPercent > 0
+        ? Math.floor((encumbranceMax * stopAtPercent) / 100)
+        : encumbranceMax - 1;
+    const free = Math.max(0, ceiling - encumbrance);
     return Math.min(listed, free * COINS_PER_WEIGHT);
   }
 

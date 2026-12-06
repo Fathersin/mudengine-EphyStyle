@@ -325,6 +325,22 @@ describe("a listed pile, cut to what can be carried (ewalters' fork)", () => {
     expect(sent).toEqual([]);
   });
 
+  /* With a stop percent set, the pile is cut to the line, not to the brim. */
+  it('cuts a pile to the stop percent when one is set', () => {
+    const auto = make(loot({ coins: true, coinKinds: ['silver'], stopAtPercent: 90 }));
+    // 5472 × 90% = 4924; 2192 carried; 2732 weight free under the line = 8196 coins.
+    auto.onBlock(block('room-hidden-items', { items: '17550 silver nobles' }), carrying(2192, 5472));
+    drain();
+    expect(sent).toEqual(['get 8196 silver']);
+  });
+
+  it('takes a pile whole when it fits under the stop percent', () => {
+    const auto = make(loot({ coins: true, coinKinds: ['silver'], stopAtPercent: 90 }));
+    auto.onBlock(block('room-hidden-items', { items: '4490 silver nobles' }), carrying(2192, 5472));
+    drain();
+    expect(sent).toEqual(['get 4490 silver']);
+  });
+
   it('takes the whole listing while the pack is unread', () => {
     const auto = make(loot({ coins: true, coinKinds: ['gold'] }));
     auto.onBlock(block('room-hidden-items', { items: '5838 gold crowns' }), state());
