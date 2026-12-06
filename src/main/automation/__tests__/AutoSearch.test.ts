@@ -140,6 +140,30 @@ describe('a search is in flight until its answer', () => {
     expect(search.inFlight).toBe(false);
   });
 
+  /*
+   * ewalters' fork, 2026-12-05: an arrival's trailing `The room is dimly lit`
+   * came in behind a search sent on its exits line and closed the wait, so the
+   * walk stepped out before the answer and its `get` (128 and 76 gold missed in
+   * the bugbear caves). A dim room is searched; only a blinding one refuses.
+   */
+  it('is not closed by a room that is merely dim', () => {
+    const search = queueSearch();
+    at(search, state());
+    for (const light of ['dimly lit', 'barely visible']) {
+      search.onBlock({ type: 'room-light', groups: { light } } as unknown as Block);
+      expect(search.inFlight, light).toBe(true);
+    }
+    search.onBlock(answer('room-hidden-items'));
+    expect(search.inFlight).toBe(false);
+  });
+
+  it('is closed by a room too dark to see in', () => {
+    const search = queueSearch();
+    at(search, state());
+    search.onBlock({ type: 'room-light', groups: { light: 'pitch black' } } as unknown as Block);
+    expect(search.inFlight).toBe(false);
+  });
+
   it('is not held on a line that never came', () => {
     const search = queueSearch();
     at(search, state());

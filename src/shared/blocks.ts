@@ -20,6 +20,7 @@
  */
 // Type-only, so nothing is imported at runtime and no value cycle can form —
 // `types.ts` imports nothing from here either. See `module-cycle.test.ts`.
+import { isBlinding } from './character';
 import type { LineTerminator } from './types';
 
 /** Coarse grouping, so a consumer can subscribe to a whole domain. */
@@ -1332,9 +1333,22 @@ export function answersBareSearch(block: Pick<Block, 'type' | 'groups'>): boolea
   );
 }
 
-/** The server refusing to look at all (`Player.TrySearch`): a room too dark to see, a blind character. */
-export function refusesSearch(block: Pick<Block, 'type'>): boolean {
-  return block.type === 'room-light' || block.type === 'room-unseen';
+/**
+ * The server refusing to look at all (`Player.TrySearch`): a room too dark to
+ * see, a blind character.
+ *
+ * **Too dark, not merely dim.** `dimly lit` and `barely visible` trail the
+ * exits of an ordinary arrival, and a walk's search goes out on that exits
+ * line — so counting them closed the wait before the answer came and the walk
+ * stepped out ahead of its `get` (ewalters' fork, 2026-12-05). The light word
+ * is the classifier's `light` group; a line without one is taken as dark, as
+ * before.
+ */
+export function refusesSearch(block: Pick<Block, 'type' | 'groups'>): boolean {
+  if (block.type === 'room-unseen') return true;
+  if (block.type !== 'room-light') return false;
+  const light = block.groups?.['light'];
+  return light === undefined || isBlinding(light);
 }
 
 /** A prompt the classifier typed, or a line that ended because the server went quiet. */
