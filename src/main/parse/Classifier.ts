@@ -31,6 +31,7 @@ import type { SpellMessageHit } from '../../shared/spell-messages';
 import type { ActionHit } from '../../shared/actions';
 import type { MessageHit } from '../../shared/messages';
 import { mobKey } from '../../shared/world';
+import { isBlinding } from '../../shared/character';
 import { tuning } from '../app/tuning';
 import { Receipts } from './receipts';
 import { moveOfMessage, type MoveReading } from './moveMessage';
@@ -1217,7 +1218,14 @@ export class Classifier {
       block.type === 'user-search-failed' ||
       // MajorMUD prints a found player alone when nothing else turned up (captures 008, 022).
       block.type === 'player-found-hiding' ||
-      block.type === 'room-light' ||
+      /*
+       * Only a room too dark to see in refuses the look. `dimly lit` and
+       * `barely visible` trail the exits of an ordinary arrival, and a walk's
+       * search goes out on that exits line — so reading them as a refusal
+       * disarmed the slot one line before the answer it was armed for, and
+       * hidden coins were asked for bare (ewalters' fork, 2026-12-05).
+       */
+      (block.type === 'room-light' && isBlinding(block.groups['light'])) ||
       block.type === 'room-unseen' ||
       // `You may not search while attacking!`, read since 2026-12-02 (`command-refused`).
       block.type === 'command-refused' ||

@@ -3774,6 +3774,35 @@ describe('a floor listing that answers a search', () => {
     }
   });
 
+  /*
+   * ewalters' fork, 2026-12-05 (Ephyoo, bugbear caves, room 1/265): the walk's
+   * search went out on the exits line, and the arrival's own trailing
+   * `The room is dimly lit` was read next — as though the server had refused
+   * to look. The answer, `109 gold crowns, …`, then read as an open floor and
+   * was asked for bare. A dim room is searched; only one too dark to see in
+   * refuses (`BLINDING_LIGHTS`).
+   */
+  it('is not consumed by a room that is merely dim', () => {
+    for (const dim of ['The room is dimly lit', 'The room is barely visible']) {
+      const classifier = new Classifier(NAMES);
+      classifier.observeCommand('search');
+      expect(feed(classifier, dim).type, dim).toBe('room-light');
+      expect(
+        feed(classifier, 'You notice 109 gold crowns, 350 silver nobles here.').type,
+        dim
+      ).toBe('room-hidden-items');
+    }
+  });
+
+  it('is still consumed by a room too dark to see in', () => {
+    for (const dark of ['The room is pitch black', 'The room is very dark']) {
+      const classifier = new Classifier(NAMES);
+      classifier.observeCommand('search');
+      feed(classifier, dark);
+      expect(feed(classifier, 'You notice a rusty key here.').type, dark).toBe('room-items');
+    }
+  });
+
   /* MajorMUD prints a found player alone when nothing else turned up (captures 008, 022). */
   it('is consumed by a search that found only a hidden player (todo 87)', () => {
     const classifier = new Classifier(NAMES);
