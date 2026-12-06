@@ -61,7 +61,13 @@ export interface BankRunEvents {
   decided?(decision: SafetyDecision): void;
 }
 
-type Stage = 'walking' | 'banking' | 'returning';
+/**
+ * `leaving`: loaded, the lap held so no new leg starts, waiting for the fight
+ * and the step on the wire to finish — on a busy loop there is always one or
+ * the other, so going had to wait on a moment that never came (Ephyoo at
+ * 4926/5472 in the bugbear caves, 2026-12-05). The cash run holds the same way.
+ */
+type Stage = 'leaving' | 'walking' | 'banking' | 'returning';
 
 interface Run {
   stage: Stage;
@@ -148,6 +154,13 @@ export class BankRun implements SessionModule {
       return;
     }
     switch (run.stage) {
+      case 'leaving':
+        if (!this.planner.looping()) {
+          this.end(t('automation.bankRun.loopStopped'));
+          return;
+        }
+        this.depart(run, state);
+        return;
       case 'walking':
         // The player stopped the loop: there is no lap to bank for or go back to.
         if (!this.planner.looping()) {
@@ -202,8 +215,7 @@ export class BankRun implements SessionModule {
       return;
     }
     if (this.waitBelow || !this.planner.looping()) return;
-    if (fightIsRunning(state) || state.vitals.resting || state.vitals.meditating) return;
-    if (this.planner.moveInFlight() || this.planner.busy() || this.planner.escaping()) return;
+    if (this.planner.busy() || this.planner.escaping()) return;
     if (this.planner.here() === null) return;
     const bank = this.planner.nearestBank();
     if (bank === null) {
@@ -211,10 +223,29 @@ export class BankRun implements SessionModule {
       this.say(t('automation.bankRun.noBank'));
       return;
     }
+    // Held now, so the lap starts no new leg; gone once the fight and the step are over.
     this.planner.hold();
-    const combatOff = this.planner.combatOffForRun();
-    const run: Run = { stage: 'walking', bank, held: true, combatOff, legs: 0, waiting: false };
+    const run: Run = {
+      stage: 'leaving',
+      bank,
+      held: true,
+      combatOff: false,
+      legs: 0,
+      waiting: false
+    };
     this.run = run;
+    this.depart(run, state);
+  }
+
+  /** Off the loop once nothing is fighting, resting or moving: combat off for the way, and go. */
+  private depart(run: Run, state: CharacterState): void {
+    if (fightIsRunning(state) || state.vitals.resting || state.vitals.meditating) return;
+    if (this.planner.moveInFlight()) return;
+    const { banking } = this.planner.settings();
+    const { encumbrance, encumbranceMax } = state.inventory;
+    const bank = run.bank;
+    run.stage = 'walking';
+    run.combatOff = this.planner.combatOffForRun();
     this.events.notice?.(
       t('automation.bankRun.going', {
         bank: bank.name,

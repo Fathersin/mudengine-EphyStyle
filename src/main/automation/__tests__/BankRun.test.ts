@@ -147,12 +147,34 @@ describe("a bank run from a loop (ewalters' fork)", () => {
     expect(log).toEqual([]);
   });
 
-  it('waits out a fight before going', () => {
+  /* The bugbear caves: always a fight or a step, so the lap is held first. */
+  it('holds the lap mid-fight and goes once the fight is over', () => {
     const run = make();
     run.onCharacter(carrying(5000, { inCombat: true }));
-    expect(log).toEqual([]);
+    expect(log).toEqual(['hold']);
+    expect(run.busy).toBe(true);
+    run.onCharacter(carrying(5000, { inCombat: true }));
+    expect(log).toEqual(['hold']);
     run.onCharacter(carrying(5000));
     expect(log).toEqual(['hold', 'combat-off', 'walk']);
+  });
+
+  it('waits for the step on the wire before going', () => {
+    let moving = true;
+    const run = make({ moveInFlight: () => moving });
+    run.onCharacter(carrying(5000));
+    expect(log).toEqual(['hold']);
+    moving = false;
+    run.onCharacter(carrying(5000));
+    expect(log).toEqual(['hold', 'combat-off', 'walk']);
+  });
+
+  it('gives the held lap back when the loop stops before it leaves', () => {
+    const run = make();
+    run.onCharacter(carrying(5000, { inCombat: true }));
+    looping = false;
+    run.onCharacter(carrying(5000, { inCombat: true }));
+    expect(log).toEqual(['hold', 'release']);
   });
 
   it('waits for anybody else trip', () => {
