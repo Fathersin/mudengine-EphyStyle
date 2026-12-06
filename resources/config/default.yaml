@@ -1445,6 +1445,10 @@ automation:
     # purse figure, because what a loop runs out of is room to carry. The loop's
     # bank errand acts on it. (mudengine-fs fork)
     atPercent: 0
+    # Leave a running loop for the nearest bank once atPercent is reached: run
+    # there with auto-combat off (fighting back only), deposit, run back and go
+    # on from the stop the lap was on. Off by default. (mudengine-fs fork)
+    runOnLoop: false
 
   # Answering the `@` commands another player's client sends this one --
   # MegaMUD's remote control, spoken over the game's own chat channels. This

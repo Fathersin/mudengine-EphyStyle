@@ -14,6 +14,7 @@ const automation: AutomationConfig = {
 
 const config = (over: Partial<BankingConfig> = {}): BankingConfig => ({
   atPercent: 0,
+  runOnLoop: false,
   autoDeposit: true,
   depositThresholdCopper: 500_000,
   keepCopper: 5_000,

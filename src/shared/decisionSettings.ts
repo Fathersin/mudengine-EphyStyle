@@ -395,6 +395,11 @@ export const DECISION_SETTINGS = {
     'automation.banking.keepCopper',
     'automation.banking.bank'
   ],
+  'bank-run': [
+    'automation.banking.runOnLoop',
+    'automation.banking.atPercent',
+    'automation.banking.keepCopper'
+  ],
   withdraw: ['automation.supplies.enabled', 'automation.supplies.cashBuffer'],
   'supplies-short': ['automation.supplies.enabled', 'automation.supplies.items'],
   'supplies-buy': ['automation.supplies.items'],

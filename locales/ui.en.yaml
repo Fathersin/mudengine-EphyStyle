@@ -6538,6 +6538,10 @@ settings:
     bankDepositHint: At a bank, once cash on hand is over the threshold, deposits everything above the amount to keep.
     bankDepositLabel: Auto-Deposit Coins
     bankKeepHint: What stays on hand for tolls and shops.
+    bankRunHint: While a loop runs, leave it for the nearest bank once what you carry reaches the percent beside it. Runs there and back with combat off, fighting back only, and picks the loop up where it left off.
+    bankRunLabel: Run to Bank on a Loop
+    bankAtPercentHint: The share of your carrying limit that sends a looping character to the bank. 0 never does.
+    bankAtPercentLabel: At Weight
     bankKeepLabel: Cash to Keep on Hand
     bankLegend: Banking
     suppliesLegend: Supplies
@@ -8683,6 +8687,17 @@ automation:
     stoppedByPlayer: you pressed Stop
     ended: 'Selling stopped: {why}'
     done: 'Selling done: {sold} sold, {missed} not sold.'
+  bankRun:
+    because: 'carrying {percent}% of the limit on a loop, set to run to the bank'
+    going: 'Carrying {carried}/{max}, at {percent}%: running to {bank} to bank, combat off for the way.'
+    returning: Banked; running back to the loop.
+    banked: 'Banked {amount} copper at {bank}.'
+    notBanked: 'nothing was banked at {bank}'
+    notReached: 'did not reach {bank}: {why}'
+    noBank: 'Loaded to the bank line, but no bank is in reach; the loop goes on.'
+    ended: 'Bank run stopped: {why}. Not tried again until the load is under the line.'
+    endedSwitchedOff: the bank run was switched off
+    loopStopped: the loop was stopped
   cashRun:
     because: collecting cash on a loop and taking it to the bank by token
     refused: 'Not starting the cash run: {why}'

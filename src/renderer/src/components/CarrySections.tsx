@@ -443,6 +443,31 @@ export default function CarrySections({
             }
             value={String(banking.keepCopper)}
           />
+          {/* The mid-loop bank run, its switch and its line (ewalters' fork). */}
+          <CheckField
+            checked={banking.runOnLoop}
+            hint={t('settings.movement.bankRunHint')}
+            label={t('settings.movement.bankRunLabel')}
+            name={id('bank-run')}
+            setting="automation.banking.runOnLoop"
+            onChange={(value) => onChange({ banking: { ...banking, runOnLoop: value } })}
+          />
+          <NumberField
+            hint={t('settings.movement.bankAtPercentHint')}
+            label={t('settings.movement.bankAtPercentLabel')}
+            name={id('bank-at-percent')}
+            setting="automation.banking.atPercent"
+            unit="percent"
+            onChange={(value) =>
+              onChange({
+                banking: {
+                  ...banking,
+                  atPercent: Math.max(0, Math.min(100, Number.parseInt(value, 10) || 0))
+                }
+              })
+            }
+            value={String(banking.atPercent)}
+          />
           {/*
             Which vault, when the realm places more than one (todo 00). A
             balance is per counter and the realm states each separately, so a

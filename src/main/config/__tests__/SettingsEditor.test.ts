@@ -1430,7 +1430,8 @@ describe('what a character plays against, and what keeps it alive', () => {
           depositThresholdCopper: 100_000,
           keepCopper: 500,
           bank: 0,
-          atPercent: 0
+          atPercent: 0,
+          runOnLoop: false
         }
       })
     );
@@ -1446,7 +1447,8 @@ describe('what a character plays against, and what keeps it alive', () => {
       keepCopper: 500,
       // Whichever counter it stands at, which is what the draft said.
       bank: 0,
-      atPercent: 0
+      atPercent: 0,
+      runOnLoop: false
     });
     // And the two that were not touched are still stated, like every other
     // block a character owns: creating takes the copy whole.

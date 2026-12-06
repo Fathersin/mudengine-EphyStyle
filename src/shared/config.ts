@@ -1107,14 +1107,8 @@ export interface LootConfig {
    */
   stopAtGrade: EncumbranceGate;
   /**
-   * Stop collecting coins once the carried weight is at least this percent of
-   * the most the character can carry (`Encumbrance: 1956/5472`), 1–100.
-   * **0 leaves the decision to `stopAtGrade`.**
-   *
-   * The grade words hide where they change (Light ends at about a third of
-   * capacity on Paradigm, measured 2026-12-05), and the step from Light to
-   * Medium costs accuracy, so a player tuning a load wants the figure itself
-   * (ewalters' fork). Both figures are the server's own, from the inventory.
+   * Stop collecting coins once the carried weight is this percent of the limit
+   * (`Encumbrance: 1956/5472`), 1–100; 0 leaves it to `stopAtGrade` (ewalters' fork).
    */
   stopAtPercent: number;
   /**
@@ -1239,13 +1233,10 @@ export interface BankingConfig {
    * going to one is `automation.loops` and the player's own route.
    */
   bank: number;
-  /**
-   * A bank run is due once the carried weight is at least this percent of the
-   * most the character can carry, 1–100; **0 is off** (ewalters' fork,
-   * 2026-12-05). The trigger the loop's bank errand acts on: a weight, not a
-   * purse figure, because what a loop runs out of is room to carry.
-   */
+  /** The percent of the carrying limit a bank run is due at, 1–100; 0 is off (ewalters' fork). */
   atPercent: number;
+  /** Leave a running loop for the bank at `atPercent` and come back (`BankRun`, ewalters' fork). */
+  runOnLoop: boolean;
 }
 
 /**
@@ -2809,7 +2800,8 @@ export const DEFAULT_CONFIG: AppConfig = {
       depositThresholdCopper: 50_000,
       keepCopper: 500,
       bank: 0,
-      atPercent: 0
+      atPercent: 0,
+      runOnLoop: false
     },
     // On, with nothing listed: the switch is what the toolbar flips, and the
     // list is what the Self card and the item panel fill. An empty list does
@@ -3986,7 +3978,8 @@ function normalizeBanking(value: unknown): BankingConfig {
     // A shop row id. 0 is *whichever counter it is standing at*, which is what
     // a file predating the setting was doing.
     bank: int(raw['bank'], d.bank, 0, 1_000_000),
-    atPercent: int(raw['atPercent'], d.atPercent, 0, 100)
+    atPercent: int(raw['atPercent'], d.atPercent, 0, 100),
+    runOnLoop: bool(raw['runOnLoop'], d.runOnLoop)
   };
 }
 

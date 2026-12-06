@@ -1192,7 +1192,7 @@ export class SessionManager {
       stateNow: () => this.tracker.current,
       signs,
       moveInFlight,
-      standsDown: (state) => moveOnly(state) || this.travel.isRetreating(),
+      standsDown: (state) => moveOnly(state) || this.travel.isRetreating() || this.hostTrips.away,
       floorReadOwed: () => this.loot.floorReadOwed,
       notice
     });

@@ -13,6 +13,7 @@ import type { CommandQueue } from '../automation/CommandQueue';
 import type { SessionModule } from '../automation/Module';
 import type { AutoDeposit } from '../automation/AutoDeposit';
 import type { AutoLoot } from '../automation/AutoLoot';
+import { BankRun, type BankRunEvents, type BankRunPlanner } from '../automation/BankRun';
 import { CashRun, type CashRunEvents, type CashRunPlanner } from '../automation/CashRun';
 import type { ChargeLedger } from '../automation/ItemCharges';
 import { GearTrip, type GearTripEvents } from '../automation/GearTrip';
@@ -69,11 +70,17 @@ export class HostTrips implements SessionModule {
     readonly cash: CashRun,
     readonly find: MobFinder,
     readonly sale: SellRun,
-    readonly catalog: ShopCatalog
+    readonly catalog: ShopCatalog,
+    readonly bank: BankRun
   ) {}
 
+  /** A mid-loop bank run is off the loop or on its way back (`BankRun.away`). */
+  get away(): boolean {
+    return this.bank.away;
+  }
+
   get busy(): boolean {
-    return this.trips.some((trip) => trip.busy);
+    return this.trips.some((trip) => trip.busy) || this.bank.busy;
   }
 
   /** A token that casts negate magic is next (`CashRun.negateDue`). */
@@ -90,14 +97,17 @@ export class HostTrips implements SessionModule {
 
   configure(enabled: boolean): void {
     for (const trip of this.trips) trip.configure(enabled);
+    this.bank.configure();
   }
 
   reset(): void {
     for (const trip of this.trips) trip.reset();
+    this.bank.reset();
   }
 
   dispose(): void {
     this.cash.dispose();
+    this.bank.dispose();
     this.catalog.dispose();
   }
 
@@ -120,6 +130,7 @@ export class HostTrips implements SessionModule {
     for (const trip of [this.stash, this.sell, this.gear, this.cash, this.sale, this.catalog]) {
       trip.abandon(why);
     }
+    this.bank.abandon(why);
   }
 
   onBlock(block: Block): void {
@@ -127,14 +138,17 @@ export class HostTrips implements SessionModule {
     this.gear.onBlock(block);
     this.cash.onBlock(block);
     this.sale.onBlock(block);
+    this.bank.onBlock(block);
   }
 
   onCharacter(state: CharacterState): void {
     for (const trip of this.trips) trip.onCharacter(state);
+    this.bank.onCharacter(state);
   }
 
   onWalkEnded(arrived: boolean, reason: string | null, state: CharacterState): void {
     for (const trip of this.trips) trip.onWalkEnded(arrived, reason, state);
+    this.bank.onWalkEnded(arrived, reason, state);
   }
 
   private get trips(): ReadonlyArray<
@@ -185,7 +199,8 @@ export function hostTrips(
     CashRunEvents &
     MobFinderEvents &
     SellRunEvents &
-    ShopCatalogEvents,
+    ShopCatalogEvents &
+    BankRunEvents,
   parts: HostTripParts
 ): HostTrips {
   const legs = legPlanner(parts.modules);
@@ -250,7 +265,35 @@ export function hostTrips(
   );
   const stash = stashFetchTrip(automation, queue, events, parts);
   const catalog = new ShopCatalog(automation.enabled, queue, shopCatalogPlanner(parts), events);
-  return new HostTrips(stash, sell, gear, cash, find, sale, catalog);
+  const bank = new BankRun(bankRunPlanner(parts), events);
+  return new HostTrips(stash, sell, gear, cash, find, sale, catalog, bank);
+}
+
+/**
+ * The mid-loop bank run's planner: the leg, run off the rounds; the nearest
+ * bank and the deposit as the cash run has them; the settings as they stand;
+ * and the run's switch, turned off for the way and back on at the loop.
+ */
+function bankRunPlanner(parts: HostTripParts): BankRunPlanner {
+  const m = parts.modules;
+  const legs = legPlanner(m);
+  const { nearestBank } = cashRunPlanner(parts);
+  return {
+    ...legs,
+    current: () => m().tracker.current,
+    settings: () => ({ banking: parts.config().banking, enabled: parts.config().enabled }),
+    walk: (route) => {
+      const leg = { ...ERRAND_LEG, offRounds: true, startSaid: false };
+      return m().walker.start(route, m().tracker.current, leg);
+    },
+    escaping: () => m().travel.escaping,
+    busy: parts.busy,
+    release: parts.release,
+    nearestBank,
+    deposit: (keep, state) => m().deposit.request(keep, 'probe', state, true, 'bank-run'),
+    combatOffForRun: () => m().travel.combatOffForRun(),
+    combatOnAfterRun: (arrived) => m().travel.combatOnAfterRun(arrived)
+  };
 }
 
 /**

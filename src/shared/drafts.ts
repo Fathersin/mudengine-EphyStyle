@@ -649,6 +649,8 @@ export interface ProfileDraft {
     bank: number;
     /** A bank run is due at this percent of capacity; 0 is off. */
     atPercent: number;
+    /** Whether a running loop leaves for the bank at that percent. */
+    runOnLoop: boolean;
   };
   /**
    * The loops this character walks — `automation.loops`.
@@ -1318,7 +1320,8 @@ export function asProfileDraft(value: unknown): ProfileDraft | null {
         Math.min(1_000_000_000, Math.round(Number(banking['keepCopper']) || 0))
       ),
       bank: Math.max(0, Math.min(1_000_000, Math.round(Number(banking['bank']) || 0))),
-      atPercent: Math.max(0, Math.min(100, Math.round(Number(banking['atPercent']) || 0)))
+      atPercent: Math.max(0, Math.min(100, Math.round(Number(banking['atPercent']) || 0))),
+      runOnLoop: banking['runOnLoop'] === true
     },
     // The options file's own reading, nameless rows dropped as a potion's are.
     supplies: normalizeSupplies(value['supplies']),
