@@ -197,7 +197,7 @@ app:
     notForThisHost: The channel's newest build does not run in the browser client yet, so it was not downloaded.
     notSigned: The update channel's answer is not signed by the project's key, so it was not used.
     olderThanSeen: The update channel answered with an older build than it had before, so it was not used.
-  windowTitle: mudengine
+  windowTitle: mudengine-fs
 # Lines the client itself prints into the terminal or pushes as one-off notices.
 notices:
   config:
